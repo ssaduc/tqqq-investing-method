@@ -121,7 +121,20 @@ td.num,th.r{text-align:right;}
 .chart .lbl{fill:var(--sub); font-family:var(--font); font-size:11px;}
 
 /* 탭 */
-.tabs{display:flex; gap:4px; border-bottom:1px solid var(--line); overflow-x:auto;}
+.tabs{display:flex; flex-wrap:wrap; gap:0 2px; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; background:var(--bg); scrollbar-width:none;}
+.tabs::-webkit-scrollbar{display:none;}
+.tab{white-space:nowrap;}
+@media (max-width:520px){ .tab{padding:9px 10px; font-size:0.88rem;} }
+[hidden]{display:none !important;}
+.stack{display:grid; gap:18px; grid-template-columns:minmax(0,1fr);}
+.pxhead{display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap;}
+.pxbig{font:600 2.6rem/1 var(--mono); letter-spacing:-0.02em;}
+.pxchg{font-size:1rem; margin-top:6px;}
+#pxChart{margin-top:10px;}
+.chart .pxl{fill:none; stroke:var(--w); stroke-width:1.8;}
+.chart .pxa{fill:color-mix(in srgb, var(--w) 12%, transparent);}
+details.more > summary{cursor:pointer; font-weight:600; list-style-position:inside;}
+details.more > .card{border:0; padding:0; margin-top:16px; background:transparent;}
 .tab{background:none; border:0; border-bottom:2px solid transparent; border-radius:0; color:var(--sub); padding:10px 14px; font-size:0.9333rem;}
 .tab[aria-selected="true"]{color:var(--text); border-bottom-color:var(--w);}
 .panel{padding-top:14px;}
@@ -153,110 +166,90 @@ td.num,th.r{text-align:right;}
   </div>
   <div class="sync" id="syncBar" hidden><span id="syncMsg"></span><span id="syncForm" hidden><input id="syncKey" type="password" autocomplete="current-password" placeholder="접속 비밀번호" aria-label="접속 비밀번호"> <button id="syncBtn" type="button">연결</button></span><button id="refreshBtn" type="button" hidden>종가 새로고침</button></div>
 
-  <!-- 오늘 목표 -->
-  <section class="card" aria-labelledby="tTitle">
-    <h2 id="tTitle">오늘의 목표 비중</h2>
-    <div class="dial">
-      <div>
-        <p class="bigl">TQQQ 목표 비중</p>
-        <div class="big" id="bigW">—</div>
-        <dl class="kv">
-          <dt id="kvVolL">직전 20일 변동성 (연)</dt><dd id="kvVol">—</dd>
-          <dt>하루 표준편차</dt><dd id="kvDay">—</dd>
-          <dt>상태</dt><dd id="kvZone">—</dd>
-        </dl>
-        <p class="formula" id="formula"></p>
-        <p class="phase" id="phaseInfo" hidden></p>
-      </div>
-      <div>
-        <div class="scale" id="scaleBox"></div>
-        <p class="foot" id="rollInfo"></p>
-      </div>
-    </div>
-  </section>
-
-  <!-- 계좌와 주문 -->
-  <section class="card" aria-labelledby="aTitle">
-    <h2 id="aTitle">내 계좌와 오늘 주문</h2>
-    <p class="sample" id="sampleNote" hidden>예시 값입니다. 이 전략에 쓰는 계좌의 TQQQ 주수와 현금으로 바꾸면 저장됩니다.</p>
-    <div class="two">
-      <div>
-        <div class="form">
-          <div class="field"><label for="aShares">TQQQ 보유 주수</label><input id="aShares" type="number" min="0" step="1" inputmode="numeric"></div>
-          <div class="field"><label for="aCash">현금 ($)</label><input id="aCash" type="number" min="0" step="0.01" inputmode="decimal"><small>RP·MMF 등 이 전략용 대기 자금</small></div>
-          <div class="field" id="avgF1" hidden><label for="tAvg">평균 매수가 ($)</label><input id="tAvg" type="number" min="0" step="0.01" inputmode="decimal"><small id="avgNote">양도세 계산에 씁니다</small></div>
-          <div class="field" id="avgF2" hidden><label for="tAvgFx">평균 매수 환율 (원/$)</label><input id="tAvgFx" type="number" min="0" step="0.01" inputmode="decimal"><small>모르면 매수 시기 환율의 대략값</small></div>
-          <div class="field"><label for="aPrice">예상 종가 ($) · 선택</label><input id="aPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="비우면 기준 종가"><small id="aPriceNote">비우면 기준 종가를 씁니다</small></div>
+  <nav class="tabs" role="tablist" aria-label="화면">
+    <button class="tab" role="tab" id="tab-today" data-tab="today" aria-selected="true" type="button">오늘</button>
+    <button class="tab" role="tab" id="tab-log" data-tab="log" aria-selected="false" type="button">거래기록</button>
+    <button class="tab" role="tab" id="tab-rules" data-tab="rules" aria-selected="false" type="button">규칙과 근거</button>
+    <button class="tab" role="tab" id="tab-tax" data-tab="tax" aria-selected="false" type="button">양도세</button>
+    <button class="tab" role="tab" id="tab-track" data-tab="track" aria-selected="false" type="button">그냥 보유와 비교</button>
+    <button class="tab" role="tab" id="tab-settings" data-tab="settings" aria-selected="false" type="button">설정</button>
+  </nav>
+  <main class="tabbody">
+    <div class="panel stack" id="p-today" role="tabpanel" aria-labelledby="tab-today">
+      <section class="card" aria-labelledby="pTitle">
+        <h2 id="pTitle">오늘 종가</h2>
+        <div class="pxhead"><div><div class="pxbig mono" id="pxClose">—</div><div class="pxchg mono" id="pxChg"></div></div><p class="foot" id="pxDate" style="margin:0"></p></div>
+        <div class="chart" id="pxChart"></div>
+        <p class="foot" id="pxFoot"></p>
+      </section>
+      <section class="card" aria-labelledby="tTitle">
+        <h2 id="tTitle">오늘의 목표 비중</h2>
+        <div class="dial">
+          <div>
+            <p class="bigl">TQQQ 목표 비중</p>
+            <div class="big" id="bigW">—</div>
+            <dl class="kv">
+              <dt id="kvVolL">직전 20일 변동성 (연)</dt><dd id="kvVol">—</dd>
+              <dt>하루 표준편차</dt><dd id="kvDay">—</dd>
+              <dt>상태</dt><dd id="kvZone">—</dd>
+            </dl>
+            <p class="formula" id="formula"></p>
+            <p class="phase" id="phaseInfo" hidden></p>
+          </div>
+          <div>
+            <div class="scale" id="scaleBox"></div>
+            <p class="foot" id="rollInfo"></p>
+          </div>
         </div>
-        <h3 id="acctH" style="margin:16px 0 0" hidden>계좌 요약</h3>
-        <dl class="kv" id="acctKv" style="margin-top:6px"></dl>
-        <div class="bar" id="wBar" aria-hidden="true"><span class="band" id="wBand"></span><i id="wCur"></i><b id="wTgt"></b></div>
-        <div class="legend"><span class="lw">현재 비중</span><span class="lt">목표</span><span class="lb">±10%p 유지 구간</span></div>
-      </div>
-      <div>
-        <div class="order none" id="orderBox">
-          <h3>오늘 주문</h3>
-          <div class="act" id="orderAct">—</div>
-          <div id="orderDetail" class="foot" style="margin-top:0"></div>
+      </section>
+      <section class="card" aria-labelledby="aTitle">
+        <h2 id="aTitle">내 계좌와 오늘 주문</h2>
+        <p class="sample" id="sampleNote" hidden>예시 값입니다. 이 전략에 쓰는 계좌의 TQQQ 주수와 현금으로 바꾸면 저장됩니다.</p>
+        <div class="two">
+          <div>
+            <div class="form">
+              <div class="field"><label for="aShares">TQQQ 보유 주수</label><input id="aShares" type="number" min="0" step="1" inputmode="numeric"></div>
+              <div class="field"><label for="aCash">현금 ($)</label><input id="aCash" type="number" min="0" step="0.01" inputmode="decimal"><small>RP·MMF 등 이 전략용 대기 자금</small></div>
+              <div class="field" id="avgF1" hidden><label for="tAvg">평균 매수가 ($)</label><input id="tAvg" type="number" min="0" step="0.01" inputmode="decimal"><small id="avgNote">양도세 계산에 씁니다</small></div>
+              <div class="field" id="avgF2" hidden><label for="tAvgFx">평균 매수 환율 (원/$)</label><input id="tAvgFx" type="number" min="0" step="0.01" inputmode="decimal"><small>모르면 매수 시기 환율의 대략값</small></div>
+              <div class="field"><label for="aPrice">예상 종가 ($) · 선택</label><input id="aPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="비우면 기준 종가"><small id="aPriceNote">비우면 기준 종가를 씁니다</small></div>
+            </div>
+            <h3 id="acctH" style="margin:16px 0 0" hidden>계좌 요약</h3>
+            <dl class="kv" id="acctKv" style="margin-top:6px"></dl>
+            <div class="bar" id="wBar" aria-hidden="true"><span class="band" id="wBand"></span><i id="wCur"></i><b id="wTgt"></b></div>
+            <div class="legend"><span class="lw">현재 비중</span><span class="lt">목표</span><span class="lb">±10%p 유지 구간</span></div>
+          </div>
+          <div>
+            <div class="order none" id="orderBox">
+              <h3>오늘 주문</h3>
+              <div class="act" id="orderAct">—</div>
+              <div id="orderDetail" class="foot" style="margin-top:0"></div>
+            </div>
+            <div class="order none" id="nextBox" style="margin-top:10px" hidden>
+              <h3 id="nextH">이 가격에 마감하면</h3>
+              <dl class="kv" id="nextKv" style="margin-top:4px"></dl>
+              <p class="foot" id="nextNote" style="margin-top:8px"></p>
+            </div>
+            <div class="row" style="margin-top:10px"><button id="copyOrder" type="button">주문 내용 복사</button><span class="msg" id="copyMsg" style="margin:0"></span></div>
+            <p class="foot">본장 종가로 체결되도록 LOC나 MOC로 넣습니다. 수량은 기준 종가(또는 예상 종가)로 계산해서 실제 종가에 따라 비중이 조금 달라질 수 있습니다.</p>
+          </div>
         </div>
-        <div class="order none" id="nextBox" style="margin-top:10px" hidden>
-          <h3 id="nextH">이 가격에 마감하면</h3>
-          <dl class="kv" id="nextKv" style="margin-top:4px"></dl>
-          <p class="foot" id="nextNote" style="margin-top:8px"></p>
-        </div>
-        <div class="row" style="margin-top:10px"><button id="copyOrder" type="button">주문 내용 복사</button><span class="msg" id="copyMsg" style="margin:0"></span></div>
-        <p class="foot">본장 종가로 체결되도록 LOC나 MOC로 넣습니다. 수량은 기준 종가(또는 예상 종가)로 계산해서 실제 종가에 따라 비중이 조금 달라질 수 있습니다.</p>
-      </div>
+      </section>
+      <details class="card more" id="moreBox">
+        <summary>변동성 1년 추이와 다음 거래일 시나리오</summary>
+      <section class="card chart" aria-labelledby="cTitle">
+        <h2 id="cTitle">최근 1년 변동성과 목표 비중</h2>
+        <div id="chartBox"></div>
+        <p class="foot" id="simLine"></p>
+      </section>
+      <section class="card" aria-labelledby="sTitle">
+        <h2 id="sTitle">다음 거래일 종가에 따라</h2>
+        <div class="tblwrap"><table id="scenTbl"></table></div>
+        <p class="foot">다음 거래일 TQQQ 종가가 이만큼 움직이면 그다음 날 목표 비중이 이렇게 바뀝니다.</p>
+      </section>
+      </details>
     </div>
-  </section>
-
-  <!-- 내 계좌 vs TQQQ 그냥 보유 -->
-  <section class="card" aria-labelledby="kTitle">
-    <h2 id="kTitle">내 계좌 vs TQQQ 그냥 보유</h2>
-    <p class="foot" style="margin-top:0">시작한 날부터 내 계좌(체결 기록이 반영된 주수·현금)와, 같은 금액을 그날 TQQQ로 사서 들고만 있었을 경우를 비교합니다. 과거 데이터 검증과 달리 앞으로의 실제 결과입니다. 세금·이자는 빼지 않았고, 입금·출금이 있으면 다시 시작하세요.</p>
-    <dl class="kv" id="trackKv"></dl>
-    <div class="row" style="margin-top:12px"><button id="trackBtn" type="button">오늘부터 비교 시작</button><span class="msg" id="trackMsg" style="margin:0"></span></div>
-  </section>
-
-  <!-- 세금 -->
-  <section class="card" aria-labelledby="xTitle">
-    <h2 id="xTitle">올해 양도세 예상 (원화)</h2>
-    <p class="foot" style="margin-top:0">아래 체결 기록을 넣으면 결제일 환율로 원화 손익을 자동으로 다시 계산합니다.</p>
-    <div class="two" style="margin-top:12px">
-      <div>
-        <div class="form">
-          <div class="field"><label for="tMethod">취득가 계산</label><select id="tMethod"><option value="fifo">선입선출 (세법 원칙)</option><option value="avg">이동평균 (일부 증권사)</option></select><small>쓰는 증권사의 양도세 계산 방식에 맞추세요</small></div>
-          <div class="field"><label for="tOther">다른 해외주식 손익 (원)</label><input id="tOther" type="number" step="1" inputmode="numeric" placeholder="0"><small>같은 해 다른 종목 실현손익. 공제 250만원을 함께 씁니다</small></div>
-          <div class="field"><label for="tFxNow">현재 환율 (원/$)</label><input id="tFxNow" type="number" min="0" step="0.01" inputmode="decimal"><small id="tFxNote">비우면 최근 환율을 씁니다</small></div>
-        </div>
-      </div>
-      <div><dl class="kv" id="taxKv" style="margin-top:0"></dl><p class="foot" id="taxWarn"></p></div>
-    </div>
-    <p class="foot">해외주식 양도소득세는 결제일 기준으로 연도를 나눠 연간 순이익에서 250만원을 공제한 뒤 22%(지방세 포함)이고, 다음 해 5월에 냅니다. 원화 환산도 결제일(미국 체결 다음 평일) 환율로 합니다. 여기서는 그날 시장 환율 종가를 써서 증권사 기준환율과 조금 다를 수 있고, 미국 휴일은 반영하지 않았습니다. 이익이 났다면 예상 세액만큼 RP에 따로 두면 5월에 바닥에서 강제로 팔 일이 줄어듭니다.</p>
-  </section>
-
-  <!-- 1년 추이 -->
-  <section class="card chart" aria-labelledby="cTitle">
-    <h2 id="cTitle">최근 1년 변동성과 목표 비중</h2>
-    <div id="chartBox"></div>
-    <p class="foot" id="simLine"></p>
-  </section>
-
-  <!-- 내일 미리보기 -->
-  <section class="card" aria-labelledby="sTitle">
-    <h2 id="sTitle">다음 거래일 종가에 따라</h2>
-    <div class="tblwrap"><table id="scenTbl"></table></div>
-    <p class="foot">다음 거래일 TQQQ 종가가 이만큼 움직이면 그다음 날 목표 비중이 이렇게 바뀝니다.</p>
-  </section>
-
-  <section>
-    <div class="tabs" role="tablist">
-      <button class="tab" role="tab" id="tab-log" data-tab="log" aria-selected="true">체결 기록</button>
-      <button class="tab" role="tab" id="tab-rules" data-tab="rules" aria-selected="false">규칙과 근거</button>
-      <button class="tab" role="tab" id="tab-data" data-tab="data" aria-selected="false">데이터·설정</button>
-    </div>
-
-    <div class="panel" id="p-log" role="tabpanel">
+    <div class="panel" id="p-log" role="tabpanel" aria-labelledby="tab-log" hidden>
       <div class="card">
         <h2>체결 기록 추가</h2>
         <div class="form">
@@ -275,8 +268,7 @@ td.num,th.r{text-align:right;}
         <div class="tblwrap" id="logBox"></div>
       </div>
     </div>
-
-    <div class="panel rules" id="p-rules" role="tabpanel" hidden>
+    <div class="panel rules" id="p-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
       <div class="card">
         <h3>규칙서 v1 (2026-10-25 확정)</h3>
         <div class="tblwrap"><table>
@@ -317,8 +309,32 @@ td.num,th.r{text-align:right;}
         <p>NDX는 1986년 이후 FRED와 일치함을 확인했고 그 이전 역산값은 쓰지 않았습니다. stooq QQQ의 2000~2001년 일간 잡음, stooq SPY·IVV의 2005~2010년 배당 누락을 확인해 합성에서 제외하거나 보정했습니다. 남은 진짜 검증은 위의 '내 계좌 vs TQQQ 그냥 보유' 비교입니다.</p>
       </div>
     </div>
-
-    <div class="panel" id="p-data" role="tabpanel" hidden>
+    <div class="panel" id="p-tax" role="tabpanel" aria-labelledby="tab-tax" hidden>
+      <section class="card" aria-labelledby="xTitle">
+        <h2 id="xTitle">올해 양도세 예상 (원화)</h2>
+        <p class="foot" style="margin-top:0">아래 체결 기록을 넣으면 결제일 환율로 원화 손익을 자동으로 다시 계산합니다.</p>
+        <div class="two" style="margin-top:12px">
+          <div>
+            <div class="form">
+              <div class="field"><label for="tMethod">취득가 계산</label><select id="tMethod"><option value="fifo">선입선출 (세법 원칙)</option><option value="avg">이동평균 (일부 증권사)</option></select><small>쓰는 증권사의 양도세 계산 방식에 맞추세요</small></div>
+              <div class="field"><label for="tOther">다른 해외주식 손익 (원)</label><input id="tOther" type="number" step="1" inputmode="numeric" placeholder="0"><small>같은 해 다른 종목 실현손익. 공제 250만원을 함께 씁니다</small></div>
+              <div class="field"><label for="tFxNow">현재 환율 (원/$)</label><input id="tFxNow" type="number" min="0" step="0.01" inputmode="decimal"><small id="tFxNote">비우면 최근 환율을 씁니다</small></div>
+            </div>
+          </div>
+          <div><dl class="kv" id="taxKv" style="margin-top:0"></dl><p class="foot" id="taxWarn"></p></div>
+        </div>
+        <p class="foot">해외주식 양도소득세는 결제일 기준으로 연도를 나눠 연간 순이익에서 250만원을 공제한 뒤 22%(지방세 포함)이고, 다음 해 5월에 냅니다. 원화 환산도 결제일(미국 체결 다음 평일) 환율로 합니다. 여기서는 그날 시장 환율 종가를 써서 증권사 기준환율과 조금 다를 수 있고, 미국 휴일은 반영하지 않았습니다. 이익이 났다면 예상 세액만큼 RP에 따로 두면 5월에 바닥에서 강제로 팔 일이 줄어듭니다.</p>
+      </section>
+    </div>
+    <div class="panel" id="p-track" role="tabpanel" aria-labelledby="tab-track" hidden>
+      <section class="card" aria-labelledby="kTitle">
+        <h2 id="kTitle">내 계좌 vs TQQQ 그냥 보유</h2>
+        <p class="foot" style="margin-top:0">시작한 날부터 내 계좌(체결 기록이 반영된 주수·현금)와, 같은 금액을 그날 TQQQ로 사서 들고만 있었을 경우를 비교합니다. 과거 데이터 검증과 달리 앞으로의 실제 결과입니다. 세금·이자는 빼지 않았고, 입금·출금이 있으면 다시 시작하세요.</p>
+        <dl class="kv" id="trackKv"></dl>
+        <div class="row" style="margin-top:12px"><button id="trackBtn" type="button">오늘부터 비교 시작</button><span class="msg" id="trackMsg" style="margin:0"></span></div>
+      </section>
+    </div>
+    <div class="panel" id="p-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
       <div class="card">
         <h2>종가 추가</h2>
         <p class="foot" style="margin-top:0">가져온 종가가 늦으면 직접 넣습니다. 같은 날짜는 덮어씁니다.</p>
@@ -355,7 +371,7 @@ td.num,th.r{text-align:right;}
         <div class="tblwrap" id="priceTbl"></div>
       </div>
     </div>
-  </section>
+  </main>
 </div>
 
 <script>
@@ -631,7 +647,7 @@ function nyCloseMs(d) {
 function render(refill) {
   const X = compute();
   if (refill) fillInputs();
-  renderStatus(X); renderDial(X); renderAccount(X); renderTax(X); renderTrack(X); renderChart(X); renderScen(X); renderLog(); renderPrices(X); renderBadge(X);
+  renderStatus(X); renderPx(X); renderDial(X); renderAccount(X); renderTax(X); renderTrack(X); renderChart(X); renderScen(X); renderLog(); renderPrices(X); renderBadge(X);
 }
 function renderStatus(X) {
   const f = $('stFresh');
@@ -651,6 +667,29 @@ function renderStatus(X) {
   const L = cfg().lookback, s = X.s, gaps = [];
   for (let k = Math.max(1, s.length - L); k < s.length; k++) { const g = (Date.parse(s[k].d) - Date.parse(s[k - 1].d)) / 864e5; if (g > 5) gaps.push(md(s[k - 1].d) + '→' + md(s[k].d)); }
   if (gaps.length) { f.className = 'pill bad'; f.textContent = '종가가 빠진 구간 ' + gaps.join(', ') + ' · 변동성이 부풀려집니다. 빠진 날 종가를 넣어 주세요'; }
+}
+// 오늘 종가와 최근 3개월 일간 종가 그래프
+function renderPx(X) {
+  const s = X.s;
+  if (!s.length) { $('pxClose').textContent = '—'; $('pxChg').textContent = ''; $('pxDate').textContent = ''; $('pxChart').innerHTML = '<p class="foot">종가가 없습니다. 설정 탭에서 넣을 수 있습니다.</p>'; $('pxFoot').textContent = ''; return; }
+  const last = s[s.length - 1], prev = s[s.length - 2];
+  $('pxClose').textContent = money(last.c);
+  if (prev) { const ch = last.c / prev.c - 1, el = $('pxChg'); el.textContent = (ch >= 0 ? '+' : '−') + money(Math.abs(last.c - prev.c)) + ' (' + (ch >= 0 ? '+' : '') + pc(ch, 2) + ')'; el.className = 'pxchg mono ' + (ch > 0 ? 'up' : ch < 0 ? 'dn' : ''); } else $('pxChg').textContent = '';
+  $('pxDate').textContent = '미국 ' + last.d + ' 장 마감 (한국 ' + kst(nyCloseMs(last.d)) + ')';
+  const v = s.slice(-63), n = v.length;
+  if (n < 2) { $('pxChart').innerHTML = ''; $('pxFoot').textContent = ''; return; }
+  const W = Math.round(Math.max(300, Math.min(900, $('pxChart').clientWidth || 640))), H = 170, Lm = 44, R = 12, T = 10, B = 24;
+  let lo = Math.min(...v.map(r => r.c)), hi = Math.max(...v.map(r => r.c)); const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+  const xx = i => Lm + (W - Lm - R) * i / (n - 1), yy = c => T + (H - T - B) * (1 - (c - lo) / (hi - lo));
+  let g = '', line = '';
+  for (let k = 0; k <= 3; k++) { const c = lo + (hi - lo) * k / 3; g += '<line class="grid" x1="' + Lm + '" x2="' + (W - R) + '" y1="' + yy(c).toFixed(1) + '" y2="' + yy(c).toFixed(1) + '"/><text x="' + (Lm - 6) + '" y="' + (yy(c) + 3.5).toFixed(1) + '" text-anchor="end">' + c.toFixed(0) + '</text>'; }
+  v.forEach((r, i) => { line += (i ? 'L' : 'M') + xx(i).toFixed(1) + ' ' + yy(r.c).toFixed(1); });
+  g += '<path class="pxa" d="' + line + 'L' + xx(n - 1).toFixed(1) + ' ' + (H - B) + 'L' + xx(0).toFixed(1) + ' ' + (H - B) + 'Z"/><path class="pxl" d="' + line + '"/>';
+  g += '<circle class="end" cx="' + xx(n - 1).toFixed(1) + '" cy="' + yy(last.c).toFixed(1) + '" r="3.5"/>';
+  [0, Math.floor((n - 1) / 2), n - 1].forEach((i, j) => { g += '<text x="' + xx(i).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + ['start', 'middle', 'end'][j] + '">' + md(v[i].d) + '</text>'; });
+  $('pxChart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="최근 ' + n + '거래일 TQQQ 종가">' + g + '</svg>';
+  const hiR = v.reduce((a, r) => (r.c > a.c ? r : a)), loR = v.reduce((a, r) => (r.c < a.c ? r : a));
+  $('pxFoot').textContent = '최근 ' + n + '거래일 · 최고 ' + money(hiR.c) + ' (' + md(hiR.d) + ') · 최저 ' + money(loR.c) + ' (' + md(loR.d) + ') · 고점 대비 ' + pc(last.c / hiR.c - 1, 1);
 }
 function renderDial(X) {
   if (!X.ok) { $('bigW').textContent = '—'; ['kvVol', 'kvDay', 'kvZone'].forEach(k => $(k).textContent = '—'); $('formula').textContent = '종가가 ' + (X.c.lookback + 1) + '개 이상 필요합니다.'; $('scaleBox').innerHTML = ''; $('rollInfo').textContent = ''; return; }
@@ -947,10 +986,17 @@ $('trackBtn').onclick = () => {
   const a = curAccount(), V = a.shares * X.last.c + a.cash; if (!(V > 0)) { $('trackMsg').textContent = '계좌를 먼저 입력하세요.'; return; }
   state.track = { d: X.last.d, V0: V, p0: X.last.c, v1: isV1(X.c) }; scheduleSave(); render(); $('trackMsg').textContent = X.last.d + ' 종가 기준으로 비교를 시작했습니다. 입금·출금이 있으면 다시 시작하세요.';
 };
-document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', String(x === b)));
-  ['log', 'rules', 'data'].forEach(k => { $('p-' + k).hidden = k !== b.dataset.tab; });
-});
+// 탭: 오늘 · 거래기록 · 규칙과 근거 · 양도세 · 그냥 보유와 비교 · 설정. 고른 탭은 주소 뒤 #으로 남겨 새로고침해도 유지
+const TABS = ['today', 'log', 'rules', 'tax', 'track', 'settings'];
+function showTab(k, push) {
+  if (!TABS.includes(k)) k = 'today';
+  document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', String(x.dataset.tab === k)));
+  TABS.forEach(t => { $('p-' + t).hidden = t !== k; });
+  if (push) { try { history.replaceState(null, '', '#' + k); } catch (e) {} }
+  render();
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => { showTab(b.dataset.tab, true); window.scrollTo({ top: 0 }); });
+$('moreBox').addEventListener('toggle', () => { if ($('moreBox').open) { const X = compute(); renderChart(X); } });
 $('syncBtn').onclick = () => { accessKey = $('syncKey').value; try { localStorage.setItem('vt-key', accessKey); } catch (e) {} startServer(); };
 $('syncKey').addEventListener('keydown', e => { if (e.key === 'Enter') $('syncBtn').click(); });
 $('refreshBtn').onclick = async () => {
@@ -960,7 +1006,8 @@ $('refreshBtn').onclick = async () => {
   b.disabled = false;
 };
 
-let rz = null; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const X = compute(); renderDial(X); renderChart(X); }, 150); });
+let rz = null; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const X = compute(); renderPx(X); renderDial(X); renderChart(X); }, 150); });
+showTab((location.hash || '').slice(1), false);
 render(true);
 boot();
 </script>
