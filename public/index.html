@@ -90,6 +90,9 @@ label{display:block; font-size:0.8rem; color:var(--sub); margin:0 0 5px;}
 /* 주문 */
 .two{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px;}
 @media (max-width:760px){ .two{grid-template-columns:1fr;} }
+.cashbig{font:600 2.4rem/1.1 var(--mono); color:var(--w); font-variant-numeric:tabular-nums;}
+#cashTbl td.drop{color:var(--warn);}
+#cashTbl tr.buy td.ord{color:var(--w); font-weight:600;} #cashTbl tr.sell td.ord{color:var(--warn); font-weight:600;}
 .order{border:1px solid var(--line2); border-radius:10px; padding:14px; background:var(--panel);}
 .order .act{font:600 1.4667rem var(--mono); margin:2px 0 4px;}
 .order.buy .act{color:var(--w);} .order.sell .act{color:var(--warn);} .order.none .act{color:var(--sub);}
@@ -237,6 +240,22 @@ details.more > .card{border:0; padding:0; margin-top:16px; background:transparen
             <p class="foot">본장 종가로 체결되도록 LOC나 MOC로 넣습니다. 수량은 기준 종가(또는 예상 종가)로 계산해서 실제 종가에 따라 비중이 조금 달라질 수 있습니다.</p>
           </div>
         </div>
+      </section>
+      <section class="card" aria-labelledby="cashTitle">
+        <h2 id="cashTitle">현금 준비 제안</h2>
+        <div class="two">
+          <div>
+            <p class="bigl">앞으로 <span id="cashH">20</span>거래일 동안 매수에 쓸 현금</p>
+            <div class="cashbig mono" id="cashBig">—</div>
+            <p id="cashLine" style="margin:6px 0 0"></p>
+          </div>
+          <div>
+            <h3 style="margin:0">창에서 빠질 큰 움직임</h3>
+            <dl class="kv" id="cashKv" style="margin-top:6px"></dl>
+          </div>
+        </div>
+        <div class="tblwrap" style="margin-top:12px"><table id="cashTbl"></table></div>
+        <p class="foot">큰 움직임이 20일 창에서 빠지면 변동성이 내려가고 목표 비중이 올라가 매수 주문이 나옵니다. 앞으로의 하루 움직임을 두 가지로 가정해 규칙대로 주문했을 때 필요한 현금을 계산합니다. 잔잔은 지난 1년 20일 변동성의 하위 25% 수준, 평소는 중간값 수준으로 매일 오르내린다고 본 경우입니다. 실제로 큰 움직임이 다시 나오면 변동성이 유지되거나 올라가 매수가 줄거나 매도가 나올 수 있습니다. 날짜는 미국 거래일 기준이고 주요 휴장일을 뺐습니다. 계산은 위 계좌의 주수·현금과 오늘 주문을 반영한 뒤부터입니다.</p>
       </section>
       <details class="card more" id="moreBox">
         <summary>변동성 1년 추이와 다음 거래일 시나리오</summary>
@@ -657,7 +676,7 @@ function nyCloseMs(d) {
 function render(refill) {
   const X = compute();
   if (refill) fillInputs();
-  renderStatus(X); renderPx(X); renderDial(X); renderAccount(X); renderTax(X); renderTrack(X); renderChart(X); renderScen(X); renderLog(); renderPrices(X); renderBadge(X);
+  renderStatus(X); renderPx(X); renderDial(X); renderAccount(X); renderCash(X); renderTax(X); renderTrack(X); renderChart(X); renderScen(X); renderLog(); renderPrices(X); renderBadge(X);
 }
 function renderStatus(X) {
   const f = $('stFresh');
@@ -777,6 +796,74 @@ function renderAccount(X) {
   const lim = P.side === 'buy' ? p * 1.15 : p * 0.85;
   $('orderAct').textContent = (P.side === 'buy' ? '매수 ' : '매도 ') + P.qty + '주';
   $('orderDetail').innerHTML = '약 ' + money(P.amount) + (feeRate() > 0 ? ' · 예상 수수료 ' + money(feeOf(P.qty, p)) : '') + ' · 조정 후 비중 약 ' + pc((a.shares + (P.side === 'buy' ? P.qty : -P.qty)) * p / P.V, 1) + '<br>LOC ' + (P.side === 'buy' ? '매수' : '매도') + ' 지정가 <b class="mono">' + lim.toFixed(2) + '</b> (기준 가격 ' + (P.side === 'buy' ? '+15%' : '−15%') + ', 사실상 종가 체결) 또는 MOC';
+}
+// 미국 증시 휴장일 (앞으로의 거래일 날짜 계산용)
+const NY_HOLI = new Set(['2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03', '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07', '2026-11-26', '2026-12-25',
+  '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24']);
+function nextTradingDays(d, n) {
+  const out = [], t = new Date(d + 'T12:00:00Z');
+  while (out.length < n) { t.setUTCDate(t.getUTCDate() + 1); const k = t.toISOString().slice(0, 10); if ([0, 6].includes(t.getUTCDay()) || NY_HOLI.has(k)) continue; out.push(k); }
+  return out;
+}
+// 창 안의 움직임을 크기순으로 (left: 그 날이 창에서 빠지기까지 남은 거래일)
+function windowMoves(s, L) {
+  const n = s.length, a = []; if (n <= L) return a;
+  for (let k = n - L; k < n; k++) a.push({ d: s[k].d, r: s[k].c / s[k - 1].c - 1, left: k - (n - L) + 1 });
+  return a.sort((x, y) => Math.abs(y.r) - Math.abs(x.r));
+}
+// 지난 1년 변동성의 분위수
+function volQuantile(s, c, q) {
+  const v = []; for (let i = Math.max(c.lookback, s.length - 252); i < s.length; i++) { const g = sigAt(s, i, c); if (g.vol > 0) v.push(g.vol); }
+  v.sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) * q)] : null;
+}
+// 앞으로 H거래일 동안 매일 ±(sig/√252)씩 번갈아 움직인다고 보고 규칙대로 주문했을 때의 경로.
+// 0번째 거래일은 오늘 주문(P0)을 그대로 쓰고, 그 뒤로는 전날까지의 종가로 목표를 정해 그날 종가에 체결.
+function cashPath(X, a, P0, p0, sig, H) {
+  const c = X.c, d = sig / SQ252, fr = feeRate(), dates = nextTradingDays(X.last.d, H), ph = (state.settings || {}).phase;
+  let sh = a.shares, cash = a.cash, out = 0, peak = 0, buys = 0, sells = 0, first = null;
+  const s2 = X.s.slice(), rows = [];
+  for (let j = 0; j < H; j++) {
+    const cl = X.last.c * (j % 2 === 0 ? Math.exp(d) : 1);
+    let w, vol, P, px;
+    if (j === 0) { w = X.w; vol = X.vol; P = P0; px = p0; }
+    else { const g = sigAt(s2, s2.length - 1, c); vol = g.vol; w = Math.min(g.w, phaseCap(s2, ph).cap); px = cl; P = planOrder({ shares: sh, cash, price: px, w, thr: c.threshold, fr }); }
+    let amt = 0;
+    if (P.side === 'buy') { amt = P.qty * px * (1 + fr); sh += P.qty; cash -= amt; out += amt; buys++; if (!first) first = dates[j]; }
+    else if (P.side === 'sell') { amt = P.qty * px * (1 - fr); sh -= P.qty; cash += amt; out -= amt; sells++; }
+    peak = Math.max(peak, out);
+    rows.push({ d: dates[j], vol, w, side: P.side, qty: P.qty, amt, cur: sh * cl / (sh * cl + cash) });
+    s2.push({ d: dates[j], c: cl });
+  }
+  return { rows, peak, buys, sells, first, last: dates[H - 1] };
+}
+const usd0 = n => '$' + Math.ceil(n).toLocaleString('en-US');
+function renderCash(X) {
+  const H = X.c.lookback; $('cashH').textContent = H;
+  const empty = msg => { $('cashBig').textContent = '—'; $('cashLine').textContent = msg; $('cashKv').innerHTML = ''; $('cashTbl').innerHTML = ''; };
+  if (!X.ok || !lastPlan) return empty('종가 데이터가 부족합니다.');
+  const a = curAccount(), { P, p } = lastPlan;
+  if (P.reason === 'empty') return empty('계좌의 TQQQ 주수와 현금을 넣으면 계산합니다.');
+  const qLo = volQuantile(X.s, X.c, 0.25), qMid = volQuantile(X.s, X.c, 0.5);
+  if (!qLo || !qMid) return empty('변동성 기록이 부족합니다.');
+  const A = cashPath(X, a, P, p, qLo, H), B = cashPath(X, a, P, p, qMid, H);
+  const row = (k, v) => '<dt>' + k + '</dt><dd>' + v + '</dd>';
+  $('cashBig').textContent = usd0(A.peak > 0.5 ? A.peak : 0);
+  const tail = a.cash > 0 ? ' 지금 현금 ' + money(a.cash) + ' 중 이만큼은 바로 주문에 쓸 수 있게 두세요.' : '';
+  $('cashLine').innerHTML = A.peak > 0.5
+    ? '잔잔하게 움직이면 <b>' + md(A.first) + '</b>부터 매수가 나와 ' + md(A.last) + '까지 ' + A.buys + '번, 최대 ' + usd0(A.peak) + '가 필요합니다. 평소 수준이면 ' + (B.peak > 0.5 ? usd0(B.peak) : '매수 없음') + '.' + tail
+    : '잔잔하게 움직여도 ' + md(A.last) + '까지 매수 주문이 나오지 않습니다.' + (A.sells ? ' 오히려 매도가 ' + A.sells + '번 나옵니다.' : '');
+  const mv = windowMoves(X.s, X.c.lookback).slice(0, 3).sort((x, y) => x.left - y.left), dates = nextTradingDays(X.last.d, H + 1);
+  $('cashKv').innerHTML = mv.map((m, i) => row(md(m.d) + ' ' + (m.r >= 0 ? '+' : '−') + pc(Math.abs(m.r), 1), md(dates[m.left]) + ' 주문부터 (' + m.left + '거래일 뒤)')).join('') +
+    row('가정한 변동성', '잔잔 ' + pc(qLo) + ' · 평소 ' + pc(qMid));
+  const drop = {}; mv.forEach(m => { if (m.left < H) (drop[m.left] = drop[m.left] || []).push(m); });
+  const ord = r => r.side === 'buy' ? '매수 ' + r.qty + '주 · ' + money(r.amt) : r.side === 'sell' ? '매도 ' + r.qty + '주 · ' + money(r.amt) : '—';
+  let body = '';
+  A.rows.forEach((r, j) => {
+    const b = B.rows[j];
+    if (j > 0 && r.side === 'none' && b.side === 'none' && !drop[j]) return;
+    body += '<tr class="' + r.side + '"><td>' + md(r.d) + (j ? '' : ' (이번 주문)') + '</td><td class="drop">' + (drop[j] || []).map(m => md(m.d) + ' ' + (m.r >= 0 ? '+' : '−') + pc(Math.abs(m.r), 1)).join(', ') + '</td><td class="num">' + pc(r.vol) + '</td><td class="num">' + pc(r.w) + '</td><td class="num ord">' + ord(r) + '</td><td class="num">' + (b.side === 'none' ? '—' : (b.side === 'buy' ? '매수 ' : '매도 ') + money(b.amt)) + '</td></tr>';
+  });
+  $('cashTbl').innerHTML = '<thead><tr><th>주문일</th><th>창에서 빠짐</th><th class="r">변동성</th><th class="r">목표</th><th class="r">예상 주문 (잔잔)</th><th class="r">평소</th></tr></thead><tbody>' + body + '</tbody>';
 }
 // 예상 종가 미리보기: 그 가격에 오늘 마감하면 → 내일 목표 비중과 내일 주문 (오늘 주문은 규칙대로 어제까지 종가로 정한 목표)
 function renderNext(X, a, p, P) {
