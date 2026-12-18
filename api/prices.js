@@ -15,13 +15,20 @@ module.exports = async (req, res) => {
     if (refresh) {
       const now = new Date().toISOString();
       const [h, f] = await Promise.allSettled([fetchHistory('TQQQ'), fetchFx()]);
-      if (h.status === 'fulfilled') { doc = { series: h.value.series, src: h.value.src, updatedAt: now }; await setJson(KEY, doc); }
-      else out.error = String((h.reason && h.reason.message) || h.reason);
+      if (h.status === 'fulfilled') {
+        doc = { series: h.value.series, src: h.value.src, updatedAt: now }; await setJson(KEY, doc);
+        out.tried = h.value.tried;
+        if (h.value.stale) { out.stale = h.value.want; console.warn('[prices] 최신 종가 없음, 기대 ' + h.value.want + ': ' + h.value.tried.join(' / ')); }
+      } else {
+        out.error = String((h.reason && h.reason.message) || h.reason);
+        console.error('[prices] 종가 갱신 실패: ' + out.error);
+      }
       if (f.status === 'fulfilled') { fx = { series: f.value.series, src: f.value.src, updatedAt: now }; await setJson(FXKEY, fx); }
-      else out.fxError = String((f.reason && f.reason.message) || f.reason);
+      else { out.fxError = String((f.reason && f.reason.message) || f.reason); console.error('[prices] 환율 갱신 실패: ' + out.fxError); }
     }
     return res.status(200).json(Object.assign({}, doc, { fx: fx || null }, out));
   } catch (e) {
+    console.error('[prices] 오류: ' + String((e && e.message) || e));
     return res.status(500).json({ error: String(e.message || e) });
   }
 };
