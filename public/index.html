@@ -567,15 +567,24 @@ async function startServer() {
     const st = await api('/api/state');
     mode = 'server';
     if (st && st.state && st.state.v === 1 && (st.state.savedAt || 0) > (state.savedAt || 0)) state = st.state;
-    let pr = await api('/api/prices');
-    if (!pr || !pr.series || !pr.series.length || !pr.fx) pr = await api('/api/prices?refresh=1', { method: 'POST' });
-    prices = Object.assign({ series: pr.series || [], src: pr.src || '', updatedAt: pr.updatedAt || '' }, fxFrom(pr));
-    cacheLocal(); $('refreshBtn').hidden = false; setSync('서버와 동기화됨 ' + hhmm(), 'ok'); render(true);
+    let pr = await api('/api/prices'), fetched = false;
+    // 저장된 종가가 비었거나, 마감했어야 할 최근 거래일 종가가 없으면 열 때 바로 새로 가져옴
+    if (!pr || !pr.series || !pr.series.length || !pr.fx || pr.series[pr.series.length - 1].d < expectedLast()) { pr = await api('/api/prices?refresh=1', { method: 'POST' }); fetched = true; }
+    $('refreshBtn').hidden = false; applyPrices(pr, fetched ? '종가를 새로 가져왔습니다 ' : '서버와 동기화됨 '); render(true);
   } catch (e) {
     if (e.auth) { mode = 'server'; setSync('접속 비밀번호를 입력하세요', 'auth'); }
     else { mode = 'local'; }
     render(true);
   }
+}
+// 서버 응답 반영. 갱신 실패(error)나 최신 종가 없음(stale)을 감추지 않고 상단에 표시
+function applyPrices(pr, okMsg) {
+  prices = Object.assign({ series: pr.series || [], src: pr.src || '', updatedAt: pr.updatedAt || '' }, fxFrom(pr));
+  cacheLocal();
+  const last = prices.series.length ? prices.series[prices.series.length - 1].d : '없음';
+  if (pr.error) setSync('종가를 가져오지 못했습니다. 저장된 종가(' + last + '까지)를 씁니다. 데이터 탭에서 직접 넣을 수 있습니다. 원인: ' + pr.error, 'bad');
+  else if (pr.stale) setSync(md(pr.stale) + ' 종가가 아직 어느 출처에도 없습니다. ' + last + '까지 가져왔습니다 (' + (pr.tried || []).join(' / ') + ')', 'bad');
+  else setSync(okMsg + hhmm() + (prices.src ? ' · ' + prices.src : ''), 'ok');
 }
 function boot() {
   let tries = 0;
@@ -622,6 +631,10 @@ function renderStatus(X) {
   if (last.d >= exp) { f.className = 'pill ok'; f.textContent = '최신'; }
   else { f.className = 'pill warn'; f.textContent = '최근 거래일(' + md(exp) + ') 종가가 아직 없습니다'; }
   $('stSrc').textContent = prices.src ? '출처 ' + prices.src : '';
+  // 변동성 창 안에 거래일이 빠진 구간(달력 5일 넘게 벌어짐)이 있으면 경고: 여러 날 움직임이 하루로 계산되어 변동성이 부풀려짐
+  const L = cfg().lookback, s = X.s, gaps = [];
+  for (let k = Math.max(1, s.length - L); k < s.length; k++) { const g = (Date.parse(s[k].d) - Date.parse(s[k - 1].d)) / 864e5; if (g > 5) gaps.push(md(s[k - 1].d) + '→' + md(s[k].d)); }
+  if (gaps.length) { f.className = 'pill bad'; f.textContent = '종가가 빠진 구간 ' + gaps.join(', ') + ' · 변동성이 부풀려집니다. 빠진 날 종가를 넣어 주세요'; }
 }
 function renderDial(X) {
   if (!X.ok) { $('bigW').textContent = '—'; ['kvVol', 'kvDay', 'kvZone'].forEach(k => $(k).textContent = '—'); $('formula').textContent = '종가가 ' + (X.c.lookback + 1) + '개 이상 필요합니다.'; $('scaleBox').innerHTML = ''; $('rollInfo').textContent = ''; return; }
@@ -926,8 +939,8 @@ $('syncBtn').onclick = () => { accessKey = $('syncKey').value; try { localStorag
 $('syncKey').addEventListener('keydown', e => { if (e.key === 'Enter') $('syncBtn').click(); });
 $('refreshBtn').onclick = async () => {
   const b = $('refreshBtn'); b.disabled = true;
-  try { const pr = await api('/api/prices?refresh=1', { method: 'POST' }); prices = Object.assign({ series: pr.series || [], src: pr.src || '', updatedAt: pr.updatedAt || '' }, fxFrom(pr)); cacheLocal(); render(); setSync('종가를 새로 가져왔습니다 ' + hhmm(), 'ok'); }
-  catch (e) { setSync(e.auth ? '비밀번호가 필요합니다' : '종가를 가져오지 못했습니다. 데이터 탭에서 직접 넣을 수 있습니다.', e.auth ? 'auth' : 'bad'); }
+  try { const pr = await api('/api/prices?refresh=1', { method: 'POST' }); applyPrices(pr, '종가를 새로 가져왔습니다 '); render(); }
+  catch (e) { setSync(e.auth ? '비밀번호가 필요합니다' : '종가를 가져오지 못했습니다 (' + (e.message || e) + '). 데이터 탭에서 직접 넣을 수 있습니다.', e.auth ? 'auth' : 'bad'); }
   b.disabled = false;
 };
 
