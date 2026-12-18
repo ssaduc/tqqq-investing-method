@@ -1,3 +1,7 @@
 {
-  "crons": [{ "path": "/api/prices?refresh=1", "schedule": "25 22 * * 1-5" }]
+  "crons": [
+    { "path": "/api/prices?refresh=1&run=05kst", "schedule": "0 20 * * 1-5" },
+    { "path": "/api/prices?refresh=1&run=06kst", "schedule": "0 21 * * 1-5" },
+    { "path": "/api/prices?refresh=1&run=07kst", "schedule": "0 22 * * 1-5" }
+  ]
 }
