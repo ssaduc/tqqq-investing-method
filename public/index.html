@@ -349,6 +349,13 @@ details.more > .card{border:0; padding:0; margin-top:16px; background:transparen
         <p class="msg" id="dataMsg" aria-live="polite"></p>
       </div>
       <div class="card" style="margin-top:14px">
+        <h2>수수료</h2>
+        <div class="form">
+          <div class="field"><label for="sFee">수수료율 (%)</label><input id="sFee" type="number" min="0" max="5" step="0.001" inputmode="decimal" placeholder="0"><small>체결 금액에 곱합니다. 예: 0.07%면 0.07. 바로 저장됩니다</small></div>
+        </div>
+        <p class="foot">넣어 두면 거래기록에서 주수와 체결가를 넣을 때 수수료가 자동으로 채워지고, 오늘 주문에 예상 수수료가 나옵니다. 매수 수량도 수수료까지 낼 수 있는 만큼으로 계산합니다.</p>
+      </div>
+      <div class="card" style="margin-top:14px">
         <h2>설정</h2>
         <div class="form">
           <div class="field"><label for="sTarget">목표 변동성 (%)</label><input id="sTarget" type="number" min="10" max="200" step="1" inputmode="numeric"><small>기본 60</small></div>
@@ -416,7 +423,7 @@ function planOrder(a) {
   const cur = shares * p / V, gap = w - cur;
   if (Math.abs(gap) < thr - 1e-9 && !(w === 0 && shares > 0)) return { V, cur, gap, side: 'none', qty: 0, reason: 'inband' };
   const amt = gap * V;
-  if (amt > 0) { const q = Math.floor(Math.min(amt, cash) / p + 1e-9); return { V, cur, gap, side: q > 0 ? 'buy' : 'none', qty: q, amount: q * p, reason: q > 0 ? 'trade' : 'nocash' }; }
+  if (amt > 0) { const q = Math.floor(Math.min(amt, cash / (1 + (a.fr || 0))) / p + 1e-9); return { V, cur, gap, side: q > 0 ? 'buy' : 'none', qty: q, amount: q * p, reason: q > 0 ? 'trade' : 'nocash' }; }
   const q = Math.min(shares, Math.round(-amt / p)); return { V, cur, gap, side: q > 0 ? 'sell' : 'none', qty: q, amount: q * p, reason: q > 0 ? 'trade' : 'small' };
 }
 // 1년 전 100%에서 시작해 규칙대로 운용 (신호는 전날 종가, 체결은 당일 종가)
@@ -726,6 +733,9 @@ function renderDial(X) {
   const b = biggestInWindow(X.s, c.lookback);
   $('rollInfo').textContent = b ? c.lookback + '일 창에서 가장 큰 움직임은 ' + md(b.d) + '의 ' + (b.r >= 0 ? '+' : '') + pc(b.r, 1) + '입니다. ' + b.left + '거래일 뒤 창에서 빠집니다.' : '';
 }
+// 수수료율(소수, 0.0007 = 0.07%)과 체결 한 건의 수수료(센트 반올림)
+function feeRate() { const r = +state.feeRate; return r > 0 && r < 0.05 ? r : 0; }
+function feeOf(q, p) { return Math.round(q * p * feeRate() * 100) / 100; }
 function curAccount() { const a = state.account || {}; return { shares: +a.shares || 0, cash: +a.cash || 0, set: !!a.set }; }
 /* 양도세: 환율 자료, 설정, 원장 */
 function fxSeries() { const f = prices.fx && prices.fx.series; return Array.isArray(f) ? f.filter(r => r && /^\d{4}-\d\d-\d\d$/.test(r.d) && r.c > 0).sort((a, b) => (a.d < b.d ? -1 : 1)) : []; }
@@ -748,7 +758,7 @@ function renderAccount(X) {
   renderAvg(X);
   $('acctH').hidden = !X.ok;
   if (!X.ok) { $('nextBox').hidden = true; $('acctKv').innerHTML = ''; $('orderAct').textContent = '—'; $('orderDetail').textContent = '종가 데이터가 부족합니다.'; return; }
-  const thr = X.c.threshold, P = planOrder({ shares: a.shares, cash: a.cash, price: p, w: X.w, thr }); lastPlan = { P, p, X }; renderNext(X, a, p, P);
+  const thr = X.c.threshold, P = planOrder({ shares: a.shares, cash: a.cash, price: p, w: X.w, thr, fr: feeRate() }); lastPlan = { P, p, X }; renderNext(X, a, p, P);
   const row = (k, v) => '<dt>' + k + '</dt><dd>' + v + '</dd>';
   const led = ledger(), avg = a.shares > 0 && led.holdCostU != null && Math.abs(led.holdShares - a.shares) < 1e-6 ? led.holdCostU / a.shares : null;
   $('acctKv').innerHTML = row('평가액', money(P.V)) + row('TQQQ', money(a.shares * p) + ' · ' + a.shares + '주') + (avg ? row('평균 매수가', money(avg) + ' (' + (p / avg - 1 >= 0 ? '+' : '') + pc(p / avg - 1, 1) + ')') : '') + row('현재 비중', pc(P.cur, 1)) + row('목표 비중', pc(X.w, 1)) + row('차이', (P.gap >= 0 ? '+' : '') + (P.gap * 100).toFixed(1) + '%p');
@@ -763,7 +773,7 @@ function renderAccount(X) {
   }
   const lim = P.side === 'buy' ? p * 1.15 : p * 0.85;
   $('orderAct').textContent = (P.side === 'buy' ? '매수 ' : '매도 ') + P.qty + '주';
-  $('orderDetail').innerHTML = '약 ' + money(P.amount) + ' · 조정 후 비중 약 ' + pc((a.shares + (P.side === 'buy' ? P.qty : -P.qty)) * p / P.V, 1) + '<br>LOC ' + (P.side === 'buy' ? '매수' : '매도') + ' 지정가 <b class="mono">' + lim.toFixed(2) + '</b> (기준 가격 ' + (P.side === 'buy' ? '+15%' : '−15%') + ', 사실상 종가 체결) 또는 MOC';
+  $('orderDetail').innerHTML = '약 ' + money(P.amount) + (feeRate() > 0 ? ' · 예상 수수료 ' + money(feeOf(P.qty, p)) : '') + ' · 조정 후 비중 약 ' + pc((a.shares + (P.side === 'buy' ? P.qty : -P.qty)) * p / P.V, 1) + '<br>LOC ' + (P.side === 'buy' ? '매수' : '매도') + ' 지정가 <b class="mono">' + lim.toFixed(2) + '</b> (기준 가격 ' + (P.side === 'buy' ? '+15%' : '−15%') + ', 사실상 종가 체결) 또는 MOC';
 }
 // 예상 종가 미리보기: 그 가격에 오늘 마감하면 → 내일 목표 비중과 내일 주문 (오늘 주문은 규칙대로 어제까지 종가로 정한 목표)
 function renderNext(X, a, p, P) {
@@ -773,7 +783,7 @@ function renderNext(X, a, p, P) {
   const row = (k, x) => '<dt>' + k + '</dt><dd>' + x + '</dd>', c = X.c;
   const s2 = X.s.concat([{ d: '9999-12-31', c: v }]), g = sigAt(s2, s2.length - 1, c), cap = phaseCap(s2, (state.settings || {}).phase).cap, wN = Math.min(g.w, cap);
   const dq = P.side === 'buy' ? P.qty : P.side === 'sell' ? -P.qty : 0, sh2 = a.shares + dq, cash2 = a.cash - dq * v, V2 = sh2 * v + cash2, cur2 = V2 > 0 ? sh2 * v / V2 : 0;
-  const Q = planOrder({ shares: sh2, cash: cash2, price: v, w: wN, thr: c.threshold }), chg = v / X.last.c - 1, dW = wN - X.w;
+  const Q = planOrder({ shares: sh2, cash: cash2, price: v, w: wN, thr: c.threshold, fr: feeRate() }), chg = v / X.last.c - 1, dW = wN - X.w;
   $('nextH').textContent = money(v) + '에 마감하면 (' + (chg >= 0 ? '+' : '') + pc(chg, 1) + ')';
   $('nextKv').innerHTML = row(c.lookback + '일 ' + (c.rule === 'dlin' ? '하락 ' : '') + '변동성', pc(X.vol) + ' → ' + pc(g.vol)) +
     row('내일 목표 비중', '<b>' + pc(wN, 1) + '</b> (' + (dW >= 0 ? '+' : '') + (dW * 100).toFixed(1) + '%p)') +
@@ -912,6 +922,8 @@ function fillInputs() {
   $('sTarget').value = Math.round(c.target * 100); $('sLook').value = c.lookback; $('sThr').value = Math.round(c.threshold * 100); $('sRule').value = c.rule;
   const ph = (state.settings || {}).phase || {}; $('sPhase').checked = !!ph.on; $('sPhaseStart').value = ph.start || expectedLast(); $('sPhaseWeeks').value = String(ph.weeks || 8);
   const tc = taxCfg(), op = tc.open || {}; $('tMethod').value = tc.method || 'fifo'; $('tOther').value = tc.other || ''; $('tAvg').value = op.avgCost || ''; $('tAvgFx').value = op.avgFx || ''; $('tFxNow').value = state.fxNow || '';
+  if (document.activeElement !== $('sFee')) $('sFee').value = feeRate() > 0 ? +(feeRate() * 100).toFixed(4) : '';
+  autoFee();
   if (!$('lDate').value) $('lDate').value = expectedLast();
   if (!$('mDate').value) $('mDate').value = expectedLast();
 }
@@ -946,7 +958,7 @@ function addLog() {
   if (side === 'sell') tx = lr.rk == null ? ' 원가를 알 수 없어 양도세 예상에서 빠졌습니다. 양도세 카드에서 기록 이전 보유분의 원가를 넣어 주세요.' : ' 원화 손익 ' + swon(lr.rk) + '(' + lr.year + '년 귀속, 환율 ' + lr.fx.toFixed(1) + (lr.how === 'est' ? ' 추정' : '') + ')을 양도세 예상에 반영했습니다.';
   else if (lr.fx) tx = ' 원화 원가에 환율 ' + lr.fx.toFixed(1) + (lr.how === 'est' ? '(추정)' : '') + '로 반영했습니다.';
   $('logMsg').textContent = (side === 'buy' ? '매수 ' : '매도 ') + q + '주를 기록했고 계좌를 ' + state.account.shares + '주, ' + money(state.account.cash) + '로 바꿨습니다.' + (state.account.cash < 0 ? ' 현금이 음수입니다. 현금 칸을 확인하세요.' : '') + tx;
-  $('lQty').value = ''; $('lPrice').value = ''; $('lFee').value = ''; $('lFx').value = '';
+  $('lQty').value = ''; $('lPrice').value = ''; $('lFee').value = ''; $('lFx').value = ''; feeManual = false;
 }
 function undoLog() {
   const L = state.log || []; if (!L.length) return; const x = L[L.length - 1], a = curAccount();
@@ -956,9 +968,25 @@ function undoLog() {
   state.log = L.slice(0, -1); scheduleSave(); fillInputs(); render(); $('logMsg').textContent = '마지막 기록을 되돌렸습니다.';
 }
 $('addLog').onclick = addLog;
+// 수수료 자동 계산: 주수·체결가가 바뀌면 수수료율로 채움. 수수료 칸을 직접 고치면 그 값을 그대로 씀
+let feeManual = false;
+function autoFee() {
+  const r = feeRate(), f = $('lFee');
+  f.placeholder = r > 0 ? '자동 (' + +(r * 100).toFixed(4) + '%)' : '0';
+  if (feeManual || !(r > 0)) return;
+  const q = Math.floor(+$('lQty').value || 0), p = +$('lPrice').value || 0;
+  f.value = q > 0 && p > 0 ? feeOf(q, p).toFixed(2) : '';
+}
+['lQty', 'lPrice'].forEach(id => $(id).addEventListener('input', autoFee));
+$('lFee').addEventListener('input', () => { feeManual = $('lFee').value !== ''; if (!feeManual) autoFee(); });
+$('sFee').addEventListener('input', () => {
+  const v = +$('sFee').value;
+  state.feeRate = v > 0 && v < 5 ? v / 100 : 0; scheduleSave(); autoFee(); render();
+});
 $('fillFromOrder').onclick = () => {
   if (!lastPlan || lastPlan.P.side === 'none') { $('logMsg').textContent = '오늘은 조정할 주문이 없습니다.'; return; }
   $('lSide').value = lastPlan.P.side; $('lQty').value = lastPlan.P.qty; $('lPrice').value = lastPlan.p.toFixed(2); $('lDate').value = expectedLast(); $('lFx').value = '';
+  feeManual = false; autoFee();
   $('logMsg').textContent = '체결가는 실제 체결 내역으로 고친 뒤 기록하세요.';
 };
 $('copyOrder').onclick = () => {
