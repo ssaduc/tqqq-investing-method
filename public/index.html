@@ -126,6 +126,10 @@ td.num,th.r{text-align:right;}
 .tab{white-space:nowrap;}
 @media (max-width:520px){ .tab{padding:9px 10px; font-size:0.88rem;} }
 [hidden]{display:none !important;}
+/* 설명 글: 기본은 숨기고 제목 옆 ⓘ로 펼침 (규칙과 근거 탭은 그대로) */
+.helpable:not(.show-help) .field small, .helpable:not(.show-help) p.foot:not([id]), .helpable:not(.show-help) .sub{display:none;}
+.helpbtn{display:inline-flex; align-items:center; justify-content:center; width:1.5em; height:1.5em; padding:0; margin-left:8px; border-radius:999px; font:600 0.8rem/1 var(--font); color:var(--sub); background:transparent; border:1px solid var(--line2); vertical-align:2px;}
+.helpbtn[aria-expanded="true"]{color:var(--w); border-color:var(--w);}
 .stack{display:grid; gap:18px; grid-template-columns:minmax(0,1fr);}
 .pxhead{display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap;}
 .pxbig{font:600 2.6rem/1 var(--mono); letter-spacing:-0.02em;}
@@ -1035,6 +1039,19 @@ $('refreshBtn').onclick = async () => {
 };
 
 let rz = null; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const X = compute(); renderPx(X); renderDial(X); renderChart(X); }, 150); });
+// 설명이 있는 카드마다 제목 옆에 ⓘ 버튼을 달고, 누르면 그 카드의 설명만 펼침
+document.querySelectorAll('.card, header').forEach(box => {
+  if (box.closest('#p-rules')) return;
+  const own = [...box.querySelectorAll('.field small, p.foot:not([id]), .sub')].filter(el => el.closest('.card, header') === box);
+  if (!own.length) return;
+  const h = [...box.querySelectorAll('h1, h2, summary')].find(el => el.closest('.card, header') === box);
+  if (!h) return;
+  box.classList.add('helpable');
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'helpbtn'; b.textContent = 'i'; b.title = '설명 보기'; b.setAttribute('aria-label', '설명 보기'); b.setAttribute('aria-expanded', 'false');
+  b.onclick = e => { e.preventDefault(); e.stopPropagation(); const on = box.classList.toggle('show-help'); b.setAttribute('aria-expanded', String(on)); b.title = on ? '설명 숨기기' : '설명 보기'; };
+  h.appendChild(b);
+});
 showTab((location.hash || '').slice(1), false);
 render(true);
 boot();
