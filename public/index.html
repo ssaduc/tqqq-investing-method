@@ -616,6 +616,16 @@ function expectedLast() {
   return t.toISOString().slice(0, 10);
 }
 const md = d => d.slice(5).replace('-', '/');
+// 한국 시간 표기: 12/19(토) 06:38
+function kst(ms) {
+  const o = {}; new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).forEach(p => { o[p.type] = p.value; });
+  return o.month + '/' + o.day + '(' + o.weekday + ') ' + o.hour + ':' + o.minute;
+}
+// 그 날 미국 장 마감(뉴욕 16:00) 시각. 서머타임이면 UTC 20:00, 아니면 21:00
+function nyCloseMs(d) {
+  const t = Date.parse(d + 'T21:00:00Z'), h = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hourCycle: 'h23' }).format(new Date(t));
+  return h === 16 ? t : t - 36e5;
+}
 
 /* ---------- 렌더 ---------- */
 function render(refill) {
@@ -630,7 +640,13 @@ function renderStatus(X) {
   $('stDate').textContent = last.d; $('stPrice').textContent = money(last.c);
   if (last.d >= exp) { f.className = 'pill ok'; f.textContent = '최신'; }
   else { f.className = 'pill warn'; f.textContent = '최근 거래일(' + md(exp) + ') 종가가 아직 없습니다'; }
-  $('stSrc').textContent = prices.src ? '출처 ' + prices.src : '';
+  // 종가 기준 시각(미국 장 마감 16:00 ET를 한국 시간으로)과 서버가 가져온 시각
+  const parts = [];
+  parts.push('미국 ' + md(last.d) + ' 장 마감 종가 (한국 ' + kst(nyCloseMs(last.d)) + ')');
+  if (prices.src) parts.push('출처 ' + prices.src);
+  const up = Date.parse(prices.updatedAt || '');
+  if (up > 0) parts.push('가져온 시각 ' + kst(up));
+  $('stSrc').textContent = parts.join(' · ');
   // 변동성 창 안에 거래일이 빠진 구간(달력 5일 넘게 벌어짐)이 있으면 경고: 여러 날 움직임이 하루로 계산되어 변동성이 부풀려짐
   const L = cfg().lookback, s = X.s, gaps = [];
   for (let k = Math.max(1, s.length - L); k < s.length; k++) { const g = (Date.parse(s[k].d) - Date.parse(s[k - 1].d)) / 864e5; if (g > 5) gaps.push(md(s[k - 1].d) + '→' + md(s[k].d)); }
