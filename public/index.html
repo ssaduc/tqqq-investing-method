@@ -121,10 +121,9 @@ td.num,th.r{text-align:right;}
 .chart .lbl{fill:var(--sub); font-family:var(--font); font-size:11px;}
 
 /* 탭 */
-.tabs{display:flex; flex-wrap:wrap; gap:0 2px; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; background:var(--bg); scrollbar-width:none;}
-.tabs::-webkit-scrollbar{display:none;}
-.tab{white-space:nowrap;}
-@media (max-width:520px){ .tab{padding:9px 10px; font-size:0.88rem;} }
+.tabs{display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; background:var(--bg);}
+.tab{white-space:nowrap; text-align:center; padding:11px 4px;}
+@media (max-width:620px){ .tabs{grid-template-columns:repeat(3, minmax(0,1fr));} .tab{font-size:0.88rem; padding:10px 2px;} }
 [hidden]{display:none !important;}
 /* 설명 글: 기본은 숨기고 제목 옆 ⓘ로 펼침 (규칙과 근거 탭은 그대로) */
 .helpable:not(.show-help) .field small, .helpable:not(.show-help) p.foot:not([id]), .helpable:not(.show-help) .sub{display:none;}
